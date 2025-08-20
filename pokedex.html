@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Modern Pokédex</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      font-family: "Segoe UI", sans-serif;
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      background: #121212;
+      color: #fff;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-height: 100vh;
+    }
+
+    h1 {
+      margin-top: 20px;
+      text-align: center;
+      font-size: 2em;
+    }
+
+    #controls {
+      display: flex;
+      flex-direction: row;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin: 20px;
+      justify-content: center;
+    }
+
+    #pokemonInput {
+      padding: 10px;
+      border-radius: 8px;
+      border: none;
+      font-size: 1em;
+    }
+
+    button {
+      padding: 10px 16px;
+      border: none;
+      border-radius: 10px;
+      background-color: #333;
+      color: white;
+      font-weight: bold;
+      cursor: pointer;
+      transition: 0.2s ease-in-out;
+    }
+
+    button:hover {
+      background-color: #555;
+    }
+
+    #pokemonContainer {
+      background: rgba(255, 255, 255, 0.05);
+      backdrop-filter: blur(10px);
+      border-radius: 20px;
+      padding: 20px;
+      margin: 10px;
+      width: 300px;
+      text-align: center;
+      box-shadow: 0 0 10px rgba(255,255,255,0.05);
+      transition: all 0.3s ease;
+    }
+
+    #pokemonContainer img {
+      width: 150px;
+      image-rendering: pixelated;
+    }
+
+    .type-badge {
+      display: inline-block;
+      padding: 4px 10px;
+      margin: 2px;
+      border-radius: 20px;
+      color: white;
+      font-size: 0.9em;
+    }
+
+    #regionSelector {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      justify-content: center;
+      margin: 20px 0;
+    }
+
+    #regionSelector button.active {
+      background-color: crimson;
+    }
+
+    .region-pokemon-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: center;
+}
+
+.region-pokemon-list div {
+  border: 1px solid #444;
+  border-radius: 10px;
+  padding: 8px 12px;
+  background-color: #444;
+  min-width: 120px;
+  text-align: center;
+  transition: 0.2s;
+}
+
+  
+  </style>
+</head>
+<body>
+  <h1>Pokédex</h1>
+  <div id="controls">
+    <input id="pokemonInput" type="text" placeholder="Name oder ID" />
+    <button id="searchButton">🔍 Suchen</button>
+    <button id="randomButton">🎲 Zufällig</button>
+    <button id="prevButton">◀ Vorheriges</button>
+    <button id="nextButton">Nächstes ▶</button>
+  </div>
+
+  <div id="pokemonContainer"></div>
+
+  <div id="regionSelector"></div>
+  <div id="pokedexList"></div>
+
+  <script>
+    const searchButton = document.getElementById("searchButton");
+    const inputField = document.getElementById("pokemonInput");
+    const container = document.getElementById("pokemonContainer");
+    const pokedexList = document.getElementById("pokedexList");
+    const randomButton = document.getElementById("randomButton");
+    
+    const typeColors = {
+      normal: "#A8A77A",
+      fire: "#EE8130",
+      water: "#6390F0",
+      electric: "#F7D02C",
+      grass: "#7AC74C",
+      ice: "#96D9D6",
+      fighting: "#C22E28",
+      poison: "#A33EA1",
+      ground: "#E2BF65",
+      flying: "#A98FF3",
+      psychic: "#F95587",
+      bug: "#A6B91A",
+      rock: "#B6A136",
+      ghost: "#735797",
+      dragon: "#6F35FC",
+      dark: "#705746",
+      steel: "#B7B7CE",
+      fairy: "#D685AD",
+    };
+    
+    const regions = {
+      kanto: { start: 1, end: 151 },
+      johto: { start: 152, end: 251 },
+      hoenn: { start: 252, end: 386 },
+      sinnoh: { start: 387, end: 493 },
+      einhall: { start: 494, end: 649 },
+      kalos: { start: 650, end: 721 },
+      alola: { start: 722, end: 809 },
+      galar: { start: 810, end: 898 },
+      paldea: { start: 899, end: 1025 },
+    };
+    
+    let currentPokemonID = 1;
+    
+    // Suche per Button
+    searchButton.addEventListener("click", () => {
+      const input = inputField.value.trim().toLowerCase();
+      if (input === "") return;
+    
+      container.innerHTML = `<p>Lade Pokémon...</p>`;
+    
+      fetch(`https://pokeapi.co/api/v2/pokemon/${input}`)
+        .then((response) => {
+          if (!response.ok) throw new Error("Pokémon nicht gefunden");
+          return response.json();
+        })
+        .then((data) => {
+          fetch(`https://pokeapi.co/api/v2/pokemon-species/${data.id}`)
+            .then((res) => res.json())
+            .then((speciesData) => {
+              const germanName = speciesData.names.find(n => n.language.name === "de")?.name || data.name;
+              showPokemon({ ...data, germanName });
+            });
+        })
+        .catch((error) => {
+          container.innerHTML = `<p style="color:red;">${error.message}</p>`;
+        });
+    });
+    
+    // Suche per Enter
+    inputField.addEventListener("keypress", function (e) {
+      if (e.key === "Enter") {
+        searchButton.click();
+      }
+    });
+    
+    // Zufälliger Button
+    randomButton.addEventListener("click", () => {
+      const randomId = Math.floor(Math.random() * 1025) + 1;
+      loadPokemon(randomId);
+    });
+    
+    // Vor/Zurück Buttons
+    document.getElementById("prevButton").addEventListener("click", () => {
+      if (currentPokemonID > 1) loadPokemon(currentPokemonID - 1);
+    });
+    
+    document.getElementById("nextButton").addEventListener("click", () => {
+      loadPokemon(currentPokemonID + 1);
+    });
+    
+    // Pokémon laden + anzeigen
+    const pokemonCache = {};
+    
+    function loadPokemon(id) {
+      if (pokemonCache[id]) {
+        showPokemon(pokemonCache[id]);
+      } else {
+        fetch(`https://pokeapi.co/api/v2/pokemon/${id}`)
+          .then((res) => {
+            if (!res.ok) throw new Error("Pokémon nicht gefunden");
+            return res.json();
+          })
+          .then((data) => {
+            fetch(`https://pokeapi.co/api/v2/pokemon-species/${data.id}`)
+              .then((res) => res.json())
+              .then((speciesData) => {
+                const germanName = speciesData.names.find(n => n.language.name === "de")?.name || data.name;
+                const enrichedData = { ...data, germanName };
+                pokemonCache[id] = enrichedData;
+                showPokemon(enrichedData);
+              });
+          })
+          .catch((error) => {
+            container.innerHTML = `<p style="color:red;">${error.message}</p>`;
+          });
+      }
+    }
+    
+    async function showPokemon(data) {
+      currentPokemonID = data.id;
+    
+      // Typnamen ins Deutsche + Farbe
+      const typePromises = data.types.map(async (t) => {
+        const res = await fetch(t.type.url);
+        const typeData = await res.json();
+        const deType = typeData.names.find((n) => n.language.name === "de")?.name || t.type.name;
+        const color = typeColors[t.type.name.toLowerCase()] || "#AAA";
+        return `<span style="background:${color}; color:white; padding:2px 6px; margin:2px; border-radius:8px;">${deType}</span>`;
+      });
+    
+      const typeLabels = await Promise.all(typePromises);
+    
+      // Fähigkeiten auf Deutsch
+      const abilityPromises = data.abilities.map(async (a) => {
+        const res = await fetch(a.ability.url);
+        const abilityData = await res.json();
+        const deAbility = abilityData.names.find((n) => n.language.name === "de")?.name || a.ability.name;
+        return deAbility;
+      });
+    
+      const germanAbilities = await Promise.all(abilityPromises);
+    
+      // Anzeige
+      container.innerHTML = `
+        <h2>${(data.germanName || data.name).toUpperCase()}</h2>
+        <img src="${data.sprites.front_default}" alt="${data.name}" />
+        <p><strong>ID:</strong> ${data.id}</p>
+        <p><strong>Typ:</strong> ${typeLabels.join(" ")}</p>
+        <p><strong>Gewicht:</strong> ${data.weight / 10} kg</p>
+        <p><strong>Fähigkeiten:</strong> ${germanAbilities.join(", ")}</p>
+        <p><strong>Größe:</strong> ${data.height / 10} m</p>
+        <button onclick="loadPokemon(${data.id - 1})">◀ Vorheriges</button>
+        <button onclick="loadPokemon(${data.id + 1})">Nächstes ▶</button>
+      `;
+    
+      container.scrollIntoView({ behavior: "smooth" });
+    }
+    
+    // Region-Button-Listener
+    document.querySelectorAll("#regionSelector button").forEach((button) => {
+      button.addEventListener("click", () => {
+        const region = button.getAttribute("data-region");
+        loadRegion(region);
+        highlightActiveRegion(region);
+      });
+    });
+    
+    // Region laden
+    async function loadRegion(region) {
+      const { start, end } = regions[region];
+      pokedexList.innerHTML = `
+        <h3>${region.toUpperCase()} Region</h3>
+        <div class="region-loading">Lade Pokémon...</div>
+        <div class="region-pokemon-list" id="list-${region}"></div>
+      `;
+    
+      const listElement = document.getElementById(`list-${region}`);
+      const loadingElement = pokedexList.querySelector(".region-loading");
+    
+      for (let i = start; i <= end; i++) {
+        try {
+          let pokemon;
+          if (pokemonCache[i]) {
+            pokemon = pokemonCache[i];
+          } else {
+            const res = await fetch(`https://pokeapi.co/api/v2/pokemon/${i}`);
+            const speciesRes = await fetch(`https://pokeapi.co/api/v2/pokemon-species/${i}`);
+            pokemon = await res.json();
+            const speciesData = await speciesRes.json();
+            const germanName = speciesData.names.find(n => n.language.name === "de")?.name || pokemon.name;
+            pokemon = { ...pokemon, germanName };
+            pokemonCache[i] = pokemon;
+          }
+          const entry = document.createElement("div");
+          entry.innerHTML = `<strong>#${pokemon.id}</strong><br>${pokemon.germanName}`;
+          entry.addEventListener("click", () => loadPokemon(pokemon.id));
+          listElement.appendChild(entry);
+        } catch (err) {
+          const errorEntry = document.createElement("div");
+          errorEntry.style.color = "red";
+          errorEntry.innerText = `❌ ID ${i} konnte nicht geladen werden`;
+          listElement.appendChild(errorEntry);
+        }
+      }
+      loadingElement.remove();
+    }
+    
+    // Markiert aktive Region
+    function highlightActiveRegion(region) {
+      document.querySelectorAll("#regionSelector button").forEach((btn) => {
+        btn.classList.remove("active");
+      });
+      const activeButton = document.querySelector(`[data-region="${region}"]`);
+      if (activeButton) activeButton.classList.add("active");
+    }
+    
+    // Start mit Kanto
+    window.addEventListener("load", () => {
+      generateRegionButtons();
+      loadRegion("kanto");
+    });
+    
+    const regionSelector = document.getElementById("regionSelector");
+    
+    function generateRegionButtons(){
+      regionSelector.innerHTML = "";
+      Object.keys(regions).forEach(region => {
+        const btn = document.createElement("button");
+        btn.textContent = region.toUpperCase();
+        btn.setAttribute("data-region", region);
+        btn.addEventListener("click", () => {
+          loadRegion(region);
+          highlightActiveRegion(region);
+        });
+        regionSelector.appendChild(btn);
+      });
+      const clearBtn = document.createElement("button");
+      clearBtn.textContent = "❌ Leeren";
+      clearBtn.addEventListener("click", () => {
+        pokedexList.innerHTML = "";
+        document.querySelectorAll("#regionSelector button").forEach((b) => b.classList.remove("active"));
+      });
+      regionSelector.appendChild(clearBtn);
+    }
+    
+    // Zufall per Leertaste
+    window.addEventListener("keydown",function (e) {
+      if (e.code === "Space") {
+        e.preventDefault();
+        const randomId = Math.floor(Math.random() * 1025) + 1;
+        loadPokemon(randomId);
+      }
+    });
+    </script>
+</body>
+</html>
